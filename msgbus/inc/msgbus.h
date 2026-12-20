@@ -6,30 +6,61 @@ extern "C"
 {
 #endif
 
-#include <stdint.h>
 #include "bitmap.h"
+#include <stdint.h>
 
     typedef uint32_t msgbus_topic_t;
     typedef uint32_t msgbus_user_t;
+    typedef msgbus_user_t msgbus_bus_id_t;
     typedef void *msgbus_channel_t;
 
     typedef struct
     {
         msgbus_topic_t topic;  /* 主题 值不能为0*/
         uint32_t len;          /* msg_data数据长度 */
-        msgbus_user_t user_id; /* 用户ID，对外部总线发送时，用作总线ID */
+        msgbus_user_t user_id; /* 用户ID，对外部总线发送时，用作自身总线ID */
         char msg_data[0];      /* 可能的数据 */
     } msgbus_msg_t;
 
-    typedef int (*channel_msg_write_handler_t)(msgbus_channel_t channel, const void *msg, int msg_size);
+    /**
+     * @brief 使用句柄订阅的消息处理回调。
+     *
+     * @param topic 消息主题
+     * @param len 消息数据长度
+     * @param msg_data 消息数据指针
+     * @param user_data 订阅时传入的上下文指针
+     */
+    typedef void (*msg_function_handler_t)(msgbus_topic_t topic, uint32_t len, void *msg_data, void *user_data);
+    /**
+     * @brief 向通道发送消息接口定义。
+     *
+     * @param channel 消息通道
+     * @param msg 消息体
+     * @param msg_data 单独用来传入消息数据，若使用msg的msg_data字段，则传NULL
+     * @return int32_t
+
+     */
+    typedef int (*channel_msg_write_handler_t)(msgbus_channel_t channel, const msgbus_msg_t *msg, const void *msg_data);
+
+    /**
+     * @brief 向外部总线发送消息接口定义。
+     *
+     * @param bus_id 外部总线ID
+     * @param msg 消息体
+     * @param msg_data 单独用来传入消息数据，若使用msg的msg_data字段，则传NULL
+     * @return int32_t
+
+     */
+    typedef int (*extern_msg_write_handler_t)(msgbus_bus_id_t bus_id, const msgbus_msg_t *msg, void *msg_data);
+
     typedef struct
     {
         uint16_t local_bus_id;                                 /* 本地总线编号 */
         uint16_t is_selfness : 1;                              /* 自私模式，不同步外部总线的主题，对外发布为强制发送 */
         bitmap_t ext_bus_map;                                  /* 外部总线表 */
         msgbus_channel_t system_channel;                       /* 系统消息通道 */
-        msgbus_channel_t port_channel;                         /* 外部总线消息通道 */
-        channel_msg_write_handler_t channel_msg_write_handler; /* 底层通道消息写入接口 */
+        channel_msg_write_handler_t channel_msg_write_handler; /* 底层通道消息发送接口 */
+        extern_msg_write_handler_t extern_msg_write_handler;   /* 外部总线消息发送接口 */
     } msgbus_config_t;
 
 /* 设置本次发布，主题属性为本地 */
@@ -67,6 +98,29 @@ extern "C"
     int msgbus_subscribe(msgbus_channel_t channel, msgbus_user_t user_id, const msgbus_topic_t *topic_list, int topic_num);
 
     /**
+     * @brief 使用句柄向消息总线订阅主题。
+     *
+     * 不同于 msgbus_subscribe 通过通道异步接收消息，本接口注册直接回调。
+     * 回调在发布者线程中同步执行，业务侧应避免在回调中做阻塞操作。
+     *
+     * @param topic_list 主题列表
+     * @param topic_num 主题数量
+     * @param handler 消息到达时的处理回调
+     * @param user_data 订阅时传入的上下文指针，会原样传给 handler；可为 NULL
+     * @return int32_t =0：成功，其他：错误
+     */
+    int msgbus_subscribe_with_handler(const msgbus_topic_t *topic_list, int topic_num,
+                                      msg_function_handler_t handler, void *user_data);
+
+    /**
+     * @brief 查询指定主题是否已被订阅。
+     *
+     * @param topic 主题
+     * @return int =0：未被订阅，=1：已被订阅
+     */
+    int msgbus_topic_is_subscribed(msgbus_topic_t topic);
+
+    /**
      * @brief 在当前总线所有订阅完成后，与其他总线同步主题列表。
      *
      * @return int32_t
@@ -86,9 +140,10 @@ extern "C"
     /**
      * @brief 消息总线处理内部的系统消息，供外部线程等调用。
      *
-     * @param bus_msg 消息内容
+     * @param msg 消息体
+     * @param msg_data 单独用来传入消息数据，若使用msg的msg_data字段，则传NULL
      */
-    void msgbus_system_msg_handler(msgbus_msg_t *bus_msg);
+    void msgbus_system_msg_handler(msgbus_msg_t *msg, void *msg_data);
 
 #ifdef __cplusplus
 } /* __cplusplus */
