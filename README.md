@@ -6,7 +6,7 @@
 
 ## 中文
 
-`msgbus` 是一个面向分布式场景的发布/订阅消息总线组件。核心逻辑使用纯 C 实现，与操作系统解耦；同时提供 C++17 适配层和基于 Unix domain socket 的跨进程传输实现，用于 hub 工程内的模块间及跨进程通信。
+`msgbus` 是一个面向分布式场景的发布/订阅消息总线组件。核心逻辑使用纯 C 实现，与操作系统解耦；同时提供 C++17 适配层和基于 Unix domain socket 的跨进程传输实现，可用于模块间及跨进程通信。
 
 ### 特性
 
@@ -57,11 +57,9 @@ msgbus/
 单独构建：
 
 ```bash
-cmake -S components/msgbus -B build/msgbus -DCMAKE_BUILD_TYPE=Release
-cmake --build build/msgbus -j
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j
 ```
-
-在 hub-gateway 工程中已通过 `add_subdirectory(components/msgbus)` 引入，业务模块可直接链接 `msgbus`（C++）或 `msgbus_core`（C）。
 
 ### C++ 快速使用
 
@@ -100,12 +98,12 @@ int main() {
 msgbus::BusConfig config;
 config.local_bus_id = 1;
 
-// 默认 socket 目录为 /tmp/hubapp_msg_bus，可传入 UnixSocketOptions 自定义
+// 可通过 UnixSocketOptions 自定义 socket 目录
 auto manager = msgbus::make_unix_socket_bus_manager(config, {2});
 msgbus::MsgBus::instance().init(std::move(manager));
 ```
 
-默认 Unix socket 路径规则为 `<socket_dir>/bus_<local>_<peer>.seqpacket`，每个连接收发一条完整消息包。
+Unix socket 路径规则为 `<socket_dir>/bus_<local>_<peer>.seqpacket`，每个连接收发一条完整消息包。
 
 ### 使用约束
 
@@ -135,7 +133,7 @@ C 核心只依赖堆内存和移植层宏，位于 `msgbus/inc/msgbus_port.h`：
 
 ## English
 
-`msgbus` is a publish/subscribe message bus component for distributed systems. Its core is implemented in portable C with no OS dependency, while a C++17 adapter and a Unix domain socket transport are provided for inter-module and inter-process communication in the hub project.
+`msgbus` is a publish/subscribe message bus component for distributed systems. Its core is implemented in portable C with no OS dependency, while a C++17 adapter and a Unix domain socket transport are provided for inter-module and inter-process communication.
 
 ### Features
 
@@ -186,11 +184,9 @@ Targets:
 Standalone build:
 
 ```bash
-cmake -S components/msgbus -B build/msgbus -DCMAKE_BUILD_TYPE=Release
-cmake --build build/msgbus -j
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j
 ```
-
-The component is already included in hub-gateway via `add_subdirectory(components/msgbus)`. Business modules can link `msgbus` (C++) or `msgbus_core` (C) directly.
 
 ### C++ Quick Start
 
@@ -229,12 +225,12 @@ Inter-process bus example:
 msgbus::BusConfig config;
 config.local_bus_id = 1;
 
-// The default socket directory is /tmp/hubapp_msg_bus; pass UnixSocketOptions to customize
+// Pass UnixSocketOptions to customize the socket directory
 auto manager = msgbus::make_unix_socket_bus_manager(config, {2});
 msgbus::MsgBus::instance().init(std::move(manager));
 ```
 
-The default Unix socket path is `<socket_dir>/bus_<local>_<peer>.seqpacket`; each connection carries one complete message packet.
+The Unix socket path is `<socket_dir>/bus_<local>_<peer>.seqpacket`; each connection carries one complete message packet.
 
 ### Usage Constraints
 
