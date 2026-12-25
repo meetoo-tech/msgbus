@@ -1,0 +1,43 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: default
+            options: ""
+          - name: C core only
+            options: "-DMSGBUS_BUILD_CPP_ADAPTER=OFF"
+          - name: linked-list topic table
+            options: "-DMSGBUS_USE_RBTREE=OFF"
+          - name: external bus disabled
+            options: "-DMSGBUS_ENABLE_EXTERNAL_BUS=OFF"
+          - name: memory optimization
+            options: "-DMSGBUS_ENABLE_MEMORY_OPTIMIZATION=ON"
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release ${{ matrix.options }}
+
+      - name: Build
+        run: cmake --build build --parallel 2

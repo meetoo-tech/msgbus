@@ -2,11 +2,19 @@
 
 [中文](#中文) | [English](#english)
 
+> **轻量级 C11/C++17 消息总线：以 Topic Pub/Sub 解耦模块，并通过可插拔传输层连接进程。**
+>
+> 内置 Unix domain `SOCK_SEQPACKET` 传输用于同一主机 IPC；跨主机网络传输需要自行实现 `TransportChannel`。
+>
+> **English:** A lightweight C11/C++17 message bus for topic-based Pub/Sub, modular applications, and same-host IPC with pluggable transports.
+
+[![Build](https://github.com/meetoo-tech/msgbus/actions/workflows/ci.yml/badge.svg)](https://github.com/meetoo-tech/msgbus/actions/workflows/ci.yml) ![C11](https://img.shields.io/badge/C-C11-blue) ![C++17](https://img.shields.io/badge/C%2B%2B-17-blue) ![CMake](https://img.shields.io/badge/build-CMake-064F8C)
+
 ---
 
 ## 中文
 
-`msgbus` 是一个面向分布式场景的发布/订阅消息总线组件。核心逻辑使用纯 C 实现，与操作系统解耦；同时提供 C++17 适配层和基于 Unix domain socket 的跨进程传输实现，可用于模块间及跨进程通信。
+`msgbus` 是面向模块化 C/C++ 应用的轻量级发布/订阅消息总线。核心采用 C11 实现，通过小型移植层隔离平台相关的内存与日志接口，并提供 C++17 适配层。内置 `UnixSocketChannel` 使用 Unix domain `SOCK_SEQPACKET`，用于同一主机上的跨进程通信；跨主机或其他链路需要自行实现 `TransportChannel`。
 
 ### 特性
 
@@ -21,6 +29,13 @@
 - **同步请求/应答（RPC）**：基于预注册的请求/应答主题实现跨进程同步请求，支持超时等待（C++ 适配层）。
 - **可扩展传输层**：`TransportChannel` 抽象外部总线传输；默认提供 `UnixSocketChannel`（`SOCK_SEQPACKET`，每个 peer 一条双向通道）。
 - **可裁剪编译**：支持红黑树/单链表主题表切换、外部总线开关、句柄映射表内存优化模式。
+
+### 适用场景与边界
+
+- 适合：同一主机上的多个服务进程通信、C/C++ 模块解耦，以及需要 Topic Pub/Sub 的轻量级系统软件。
+- 组网：最多 32 个总线节点，采用星型拓扑；默认 Unix domain socket 传输面向同一主机。跨主机连接需要自定义 `TransportChannel`，仓库目前不内置 TCP 网络传输。
+- 定位：它是嵌入应用内部的消息通信组件，不是 Kafka/RabbitMQ 这类持久化消息代理；当前不提供消息持久化、离线积压或消息回放。
+- 背压：C++ 适配层使用有界内部队列；队列满时拒绝新消息并返回错误，不会阻塞发布线程。`publish()` 成功表示消息进入本地队列，不代表远端已收到或业务处理完成。
 
 ### 目录结构
 
@@ -111,6 +126,7 @@ Unix socket 路径规则为 `<socket_dir>/bus_<local>_<peer>.seqpacket`，每个
 - 所有订阅（包括 `add_sync_requester()` / `add_sync_responder()`）应在 `topics_sync()` 之前完成；`add_sync_requester()` 必须在 `topics_sync()` 之前调用。
 - `sync_request()` 禁止在 `MsgHandler` / `SyncRespondHandler` 回调线程中调用；同一请求主题同一时刻只允许一个同步请求在途。返回码：`0` 成功，`-1` 参数/状态错误，`-3` 超时，`-4` 应答超出缓冲区。
 - 异步订阅回调运行在独立接收线程；直接回调订阅运行在发布者/系统线程，回调中应避免阻塞和耗时操作。
+- C++ 适配层内部队列容量为 64 条消息；队列满时拒绝新消息并返回错误，不阻塞发布线程。`publish()` 返回成功仅表示本地入队，不代表远端送达或业务处理完成。
 - 单条消息 payload 最大长度为 `kMsgPayloadCapacity = 4096 - 3 * sizeof(uint32_t)` 字节（即 4084 字节，含 12 字节内部帧头后整包为 4096 字节）。
 - 主题 0 无效；业务主题受 `kTopicUserMax` 约束，高位保留给本地属性、系统主题与同步主题区间。
 - 异步订阅可通过 `remove_subscriber()` 停止接收线程，但底层主题订阅记录会保留到 `deinit()`，暂不支持运行时完全取消主题订阅。
@@ -133,7 +149,7 @@ C 核心只依赖堆内存和移植层宏，位于 `msgbus/inc/msgbus_port.h`：
 
 ## English
 
-`msgbus` is a publish/subscribe message bus component for distributed systems. Its core is implemented in portable C with no OS dependency, while a C++17 adapter and a Unix domain socket transport are provided for inter-module and inter-process communication.
+`msgbus` is a lightweight publish/subscribe message bus for modular C/C++ applications. The core is implemented in C11 with a small porting layer for allocation and logging hooks, and a C++17 adapter is provided. The built-in `UnixSocketChannel` uses Unix domain `SOCK_SEQPACKET` for same-host IPC; cross-host networking or other links require a custom `TransportChannel` implementation.
 
 ### Features
 
@@ -148,6 +164,13 @@ C 核心只依赖堆内存和移植层宏，位于 `msgbus/inc/msgbus_port.h`：
 - **Synchronous request/response (RPC)**: supports cross-process synchronous requests via pre-registered request/response topics with timeout waiting (implemented by the C++ adapter).
 - **Pluggable transport**: `TransportChannel` abstracts external bus transport; the default `UnixSocketChannel` uses `SOCK_SEQPACKET` with one bidirectional channel per peer.
 - **Configurable build**: switch between red-black tree and singly linked list topic tables, enable/disable external bus forwarding, and enable the handle-mapping memory optimization mode.
+
+### Use Cases and Scope
+
+- Suitable for communication between services on the same host, decoupling C/C++ modules, and lightweight systems that need topic-based Pub/Sub.
+- Topology: up to 32 bus nodes in a star topology. The built-in Unix domain socket transport is intended for same-host IPC; cross-host networking requires a custom `TransportChannel` and is not included out of the box.
+- Positioning: `msgbus` is an embeddable messaging component, not a durable broker like Kafka or RabbitMQ. Message persistence, offline buffering, and replay are not currently provided.
+- Backpressure: the C++ adapter uses bounded internal queues. When a queue is full, new messages are rejected rather than blocking the publisher. A successful `publish()` means the message entered the local queue; it does not confirm remote receipt or business processing.
 
 ### Directory Layout
 
@@ -238,6 +261,7 @@ The Unix socket path is `<socket_dir>/bus_<local>_<peer>.seqpacket`; each connec
 - Register all subscriptions (including `add_sync_requester()` / `add_sync_responder()`) before calling `topics_sync()`. `add_sync_requester()` must be called before `topics_sync()`.
 - `sync_request()` must not be called from `MsgHandler` / `SyncRespondHandler` callbacks. Only one synchronous request per request topic may be in flight at a time. Return codes: `0` success, `-1` invalid arguments/state, `-3` timeout, `-4` response exceeds buffer capacity.
 - Async subscriber handlers run on a dedicated receive thread; direct-callback handlers run on the publisher/system thread and must not block or perform long-running work.
+- The C++ adapter's internal queue holds up to 64 messages. When full, it rejects new messages rather than blocking the publisher. A successful `publish()` means local enqueue only; it does not confirm remote delivery or business processing.
 - Maximum payload length is `kMsgPayloadCapacity = 4096 - 3 * sizeof(uint32_t)` bytes (4084 bytes; 4096 bytes including the 12-byte internal frame header).
 - Topic 0 is invalid. User topics are bounded by `kTopicUserMax`; higher ranges are reserved for local attributes, system topics, and sync request/response topics.
 - `remove_subscriber()` stops the receive thread of an async subscriber, but the underlying topic subscription record remains until `deinit()`; full runtime topic unsubscription is not yet supported.
